@@ -33,7 +33,7 @@ foreach($mode in @(@("exp","Experience Letter","experience.html"),@("rel","Relie
 
 # Confirmation Letter
 $src=& $read "$sp\conf.src.html"
-[IO.File]::WriteAllText("$code\confirmation.html",$src.Replace("__DESIG__",(& $sel "DESIG")).Replace("__FOOTS__",$foots).Replace("__LOGO__",$logo),$u8)
+[IO.File]::WriteAllText("$code\confirmation.html",$src.Replace("__DESIG__",(& $sel "DESIG")).Replace("__FOOTS__",$foots).Replace("__LOGO__",$logo).Replace("__JSZIP__",$jszip),$u8)
 
 # CV Inbox (needs to be served from https://employees.alcoverealty.in for Google sign-in)
 $clientId="806459433972-nu3ab2cje78au731potll9bfu8pdv0pb.apps.googleusercontent.com"
