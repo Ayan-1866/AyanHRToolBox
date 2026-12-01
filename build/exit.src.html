@@ -4,6 +4,7 @@
 <title>__TITLE__ — Alcove HR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
+__JSZIP__
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#eef0f3;--panel:#ffffff;--ink:#14213d;--muted:#5b6478;--line:#d7dbe3;--gold:#b8862b;--teal:#1f7a7a;--field:#f7f8fa;--err:#b3261e;--ok:#1f7a3a;--tok:#fbefd5}
@@ -101,6 +102,7 @@ button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 </div></fieldset>
 <div class="actions">
 <button class="primary" id="prn" type="button">Print / Save as PDF</button>
+<button type="button" id="docx">Download Word</button>
 <button type="button" id="clr">Clear employee</button>
 <span id="msg" role="status"></span>
 <span id="used" hidden></span>
@@ -229,19 +231,84 @@ document.querySelectorAll("#f input,#f select").forEach(el=>el.addEventListener(
   el.classList.remove("bad");if(el.id==="DEPT")deptUI();if(el.id==="ALSO")save(K_ALSO,el.checked);else persist();render();}));
 function say(t,c){const m=$("msg");m.textContent=t;m.className=c||"";}
 $("clr").onclick=()=>{["NAME","EMPID","PRON","DESIG","DEPT","DEPT_OTHER","DOJ","DOL"].forEach(k=>{$(k).value="";$(k).classList.remove("bad");});deptUI();persist();render();say("");$("used").hidden=true;};
-$("prn").onclick=()=>{
+// checks the required fields and remembers a new department / project; false if something is missing
+function check(){
   const need=[...new Set(docs().flatMap(d=>NEED[d]))],missing=need.filter(k=>!v(k));
   PERSON.concat(REF).forEach(k=>$(k).classList.toggle("bad",missing.includes(k)));
-  if(missing.length){say("Please fill: "+missing.map(k=>LABEL[k]).join(", "),"err");$(missing[0]).focus();return;}
+  if(missing.length){say("Please fill: "+missing.map(k=>LABEL[k]).join(", "),"err");$(missing[0]).focus();return false;}
   if($("DEPT").value==="__other"){const d=v("DEPT");if(d){if(!hasDept(d)){addDept(d);save(K_DEPTS,load(K_DEPTS,[]).concat([d]));}
     $("DEPT").value=[...$("DEPT").options].find(o=>o.value.toLowerCase()===d.toLowerCase()).value;$("DEPT_OTHER").value="";}else $("DEPT").value="";deptUI();persist();}
   const p=v("PROJ");if(p&&!PROJECTS.concat(load(K_PROJ,[])).some(x=>x.toLowerCase()===p.toLowerCase())){save(K_PROJ,load(K_PROJ,[]).concat([p]));fillProjects();}
+  return true;}
+function askUsed(){const used=v("SLNO"),u=$("used");u.hidden=false;
+  u.innerHTML="Ref Sl. no. "+esc(used)+' used? <button class="sm primary" id="uYes" type="button">Mark as used → '+esc(nextSl(used))+'</button> <button class="sm" id="uNo" type="button">Not now</button>';
+  $("uYes").onclick=()=>{$("SLNO").value=nextSl(used);persist();render();u.hidden=true;say("Next Sl. no. is "+$("SLNO").value+".","ok");};
+  $("uNo").onclick=()=>{u.hidden=true;};}
+$("prn").onclick=()=>{if(!check())return;
   $("printArea").innerHTML=docs().map(d=>SHEET[d]()).join("");
   say("Opening print… choose “Save as PDF” as the printer to get "+(docs().length>1?"one PDF with both letters.":"a PDF."),"ok");
-  setTimeout(()=>{window.print();const used=v("SLNO"),u=$("used");u.hidden=false;
-    u.innerHTML="Ref Sl. no. "+esc(used)+' used? <button class="sm primary" id="uYes" type="button">Mark as used → '+esc(nextSl(used))+'</button> <button class="sm" id="uNo" type="button">Not now</button>';
-    $("uYes").onclick=()=>{$("SLNO").value=nextSl(used);persist();render();u.hidden=true;say("Next Sl. no. is "+$("SLNO").value+".","ok");};
-    $("uNo").onclick=()=>{u.hidden=true;};},60);};
+  setTimeout(()=>{window.print();askUsed();},60);};
+
+/* ---------- Word (.docx): same layout as the printed letters ---------- */
+const escX=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const tw=mm=>Math.round(mm*56.693);
+// run: o.f font, o.sz half-points, o.b bold, o.u underline, o.color hex
+const R=(t,o)=>{o=o||{};const f=o.f||"Cambria";let pr='<w:rFonts w:ascii="'+f+'" w:hAnsi="'+f+'" w:cs="'+f+'"/>';if(o.b)pr+="<w:b/>";if(o.u)pr+='<w:u w:val="single"/>';if(o.color)pr+='<w:color w:val="'+o.color+'"/>';
+  const sz=o.sz||22;pr+='<w:sz w:val="'+sz+'"/><w:szCs w:val="'+sz+'"/>';
+  return String(t).split("\n").map(x=>"<w:r><w:rPr>"+pr+'</w:rPr><w:t xml:space="preserve">'+escX(x)+"</w:t></w:r>").join("<w:r><w:br/></w:r>");};
+// paragraph: o.before mm, o.line (1 = single), o.jc, o.sect (section break after it)
+const P=(runs,o)=>{o=o||{};let pr='<w:spacing w:before="'+tw(o.before||0)+'" w:after="0" w:line="'+Math.round(240*(o.line||1))+'" w:lineRule="auto"/>';
+  if(o.jc)pr+='<w:jc w:val="'+o.jc+'"/>';if(o.sect)pr+=o.sect;return"<w:p><w:pPr>"+pr+"</w:pPr>"+runs+"</w:p>";};
+// page geometry of each letter: logo distance from the top, where the text starts
+const GEO={exp:{hdr:12.5,top:44},rel:{hdr:8,top:46}};
+const sectPr=d=>'<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/><w:type w:val="nextPage"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="'+tw(GEO[d].top)+'" w:right="'+tw(14)+'" w:bottom="'+tw(30)+'" w:left="'+tw(20)+'" w:header="'+tw(GEO[d].hdr)+'" w:footer="'+tw(8)+'" w:gutter="0"/></w:sectPr>';
+const refText=()=>v("ENT")+"/"+v("SL")+"/HR/EXP./"+fyOf(v("DATE"))+"/"+v("SLNO");
+function expDocx(){const c=v("ENT"),p=PR[v("PRON")],dept=v("DEPT"),C={f:"Calibri",b:1},B=[];
+  B.push(P(R("Ref. No: "+refText())));
+  B.push(P(R("Date: "+fmt(v("DATE"))),{jc:"right"}));
+  B.push(P(R("To Whomsoever It May Concern",{b:1,u:1}),{before:31,jc:"center"}));
+  B.push(P(R("This is to certify that  ")+R(v("NAME"),C)+R(" was employed with us as ")+R(v("DESIG")+(dept?"\n"+dept:""),C)+R(" from "+fmt(v("DOJ"))+" to "+fmt(v("DOL"))+"."),{before:24,line:1.45}));
+  B.push(P(R("During the tenure of "+p[0]+" service with us, we found "+p[1]+" to be sincere and hard working."),{before:7}));
+  B.push(P(R("We wish "+p[1]+" all the best in "+p[0]+" future endeavors."),{before:8.5}));
+  B.push(P(R("For "+legal(c),{b:1}),{before:26}));
+  return{B,sig:"_________________________\n(Authorized Signatory)"};}
+function relDocx(){const c=v("ENT"),dept=v("DEPT"),pj=v("PROJ"),A={f:"Calibri"},Ab={f:"Calibri",b:1},B=[];
+  B.push(P(R("Ref. No: "+refText())));
+  B.push(P(R("Date: "+fmt(v("DATE")),A),{jc:"right"}));
+  B.push(P(R(v("NAME")+"\nEmp ID: "+v("EMPID")+"\n"+v("DESIG")+(dept?"\n"+dept:"")+"\n"+legal(c)+"\n"+pj,Ab),{before:16,line:1.36}));
+  B.push(P(R("Sub: - Relieving Letter",{f:"Calibri",b:1,u:1}),{before:4,jc:"center"}));
+  B.push(P(R("Dear ",A)+R(v("NAME")+",",Ab),{before:12}));
+  B.push(P(R("We do hereby confirm that you are being relieved from the services of ",A)+R(legal(c),Ab)+R(", ",A)+R(pj,Ab)+R(" Project after ensuring Clearance Certificate from all departments as on "+fmt(v("DOL"))+" at the close of working hours. We wish you all the best for your future career.",A),{before:5,line:2.15,jc:"both"}));
+  B.push(P(R("For "+legal(c),Ab),{before:16}));
+  return{B,sig:"_______________________\n(Authorized Signatory)"};}
+const DOCX={exp:expDocx,rel:relDocx};
+const NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+// one section per letter, so each keeps its own margins; the signature line ends the section
+function docxXml(){const ds=docs();
+  const body=ds.map((d,i)=>{const L=DOCX[d](),last=i===ds.length-1;
+    return L.B.join("")+P(R(L.sig,{b:1}),{before:22,line:1.25,sect:last?"":sectPr(d)});}).join("");
+  return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document '+NS+"><w:body>"+body+sectPr(ds[ds.length-1])+"</w:body></w:document>";}
+function headerXml(){const cx=39*36000,cy=Math.round(39*186/337*36000);
+  return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr '+NS+'><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="1" name="Logo"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:hdr>';}
+function footerXml(c){const f=LH_FOOT[c]||(ENT[c]&&ENT[c].foot)||["","",""],A={f:"Arial",sz:13},ps=[];
+  ps.push(P(R(f[0],{f:"Arial",sz:18,b:1,color:"1F78D1"}),{jc:"center"}));
+  // bold P/F/E/W labels and a blue underlined email, as on the letterhead
+  const runs=String(f[1]||"").split(/((?:^|\s)[PFEW](?=\s)|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/).filter(Boolean).map(t=>/^\s?[PFEW]$/.test(t)?R(t,Object.assign({b:1},A)):/@/.test(t)?R(t,Object.assign({u:1,color:"1F5FBF"},A)):R(t,A)).join("");
+  ps.push(P(runs,{jc:"center"}));if(f[2])ps.push(P(R(f[2],Object.assign({b:1},A)),{jc:"center"}));
+  return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr '+NS+">"+ps.join("")+"</w:ftr>";}
+function docx(){const z=new JSZip(),X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',RS='xmlns="http://schemas.openxmlformats.org/package/2006/relationships"',T="http://schemas.openxmlformats.org/officeDocument/2006/relationships/",CT="application/vnd.openxmlformats-officedocument.wordprocessingml.";
+  z.file("[Content_Types].xml",X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="'+CT+'document.main+xml"/><Override PartName="/word/header1.xml" ContentType="'+CT+'header+xml"/><Override PartName="/word/footer1.xml" ContentType="'+CT+'footer+xml"/></Types>');
+  z.file("_rels/.rels",X+"<Relationships "+RS+'><Relationship Id="rId1" Type="'+T+'officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file("word/_rels/document.xml.rels",X+"<Relationships "+RS+'><Relationship Id="rId1" Type="'+T+'header" Target="header1.xml"/><Relationship Id="rId2" Type="'+T+'footer" Target="footer1.xml"/></Relationships>');
+  z.file("word/_rels/header1.xml.rels",X+"<Relationships "+RS+'><Relationship Id="rId1" Type="'+T+'image" Target="media/logo.png"/></Relationships>');
+  z.file("word/media/logo.png",LOGO_B64,{base64:true});
+  z.file("word/header1.xml",headerXml());z.file("word/footer1.xml",footerXml(v("ENT")));z.file("word/document.xml",docxXml());
+  return z.generateAsync({type:"blob",mimeType:CT+"document",compression:"DEFLATE"});}
+const safe=s=>String(s||"").replace(/[\\/:*?"<>|]+/g,"-").trim();
+$("docx").onclick=async()=>{if(!check())return;if(typeof JSZip==="undefined"){say("Couldn't load the Word engine — reload the page.","err");return;}
+  const name=(docs().length>1?"Experience & Relieving Letter":NAMES[MODE])+" - "+safe(v("NAME"))+(v("EMPID")?" - "+safe(v("EMPID")):"")+".docx";
+  const b=await docx(),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  say("Saved "+name+(docs().length>1?" (both letters, one per page)":""),"ok");askUsed();};
 window.addEventListener("afterprint",()=>{$("printArea").innerHTML="";});
 render();
 </script></body></html>

@@ -27,7 +27,7 @@ $loi=$src.Replace('__DESIG__',(& $sel 'DESIG')).Replace('__LOI_MODEL__',$model).
 # Experience Letter and Relieving Letter (one source, two pages)
 $src=& $read "$sp\exit.src.html"
 foreach($mode in @(@("exp","Experience Letter","experience.html"),@("rel","Relieving Letter","relieving.html"))){
-  $page=$src.Replace("__MODE__",$mode[0]).Replace("__TITLE__",$mode[1]).Replace("__DESIG__",(& $sel "DESIG")).Replace("__FOOTS__",$foots).Replace("__LOGO__",$logo).Replace("__DEPTS__",$depts)
+  $page=$src.Replace("__MODE__",$mode[0]).Replace("__TITLE__",$mode[1]).Replace("__DESIG__",(& $sel "DESIG")).Replace("__FOOTS__",$foots).Replace("__LOGO__",$logo).Replace("__DEPTS__",$depts).Replace("__JSZIP__",$jszip)
   [IO.File]::WriteAllText("$code\$($mode[2])",$page,$u8)
 }
 
