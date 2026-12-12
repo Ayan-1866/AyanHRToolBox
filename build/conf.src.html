@@ -42,6 +42,14 @@ button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #msg{font-size:14px;flex-basis:100%}
 #msg.err{color:var(--err)}#msg.ok{color:var(--ok)}
 #used{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.col{display:grid;gap:24px;min-width:0}
+textarea{width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 11px;resize:vertical;min-height:300px;line-height:1.5}
+textarea:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:transparent}
+.cardhd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.cardhd h2{font:600 19px/1.3 "Source Serif 4",Georgia,serif;margin:0}
+.cardhd p{margin:0;font-size:13px;color:var(--muted);flex-basis:100%}
+#mmsg{font-size:14px;flex-basis:100%}
+#mmsg.err{color:var(--err)}#mmsg.ok{color:var(--ok)}
 .pv{position:sticky;top:calc(16px + env(safe-area-inset-top,0px));min-width:0}
 @media (max-width:900px){.pv{position:static}}
 .pvhead{margin:0 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -73,9 +81,10 @@ button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 <header>
 <div class="kicker">Alcove HR</div>
 <h1>Confirmation Letter</h1>
-<p>Confirms an employee's services after the probation period. Pick the employee and the rest fills in. The fields with a yellow edge are the ones that change in the letter.</p>
+<p>Confirms an employee's services after the probation period. Pick the employee and the rest fills in. The fields with a yellow edge are the ones that change in the letter. The confirmation mail to the employee is written for you below the form.</p>
 </header>
 <main>
+<div class="col">
 <form class="card" id="f" onsubmit="return false" novalidate>
 <fieldset><legend>Reference</legend><div class="grid">
 <div class="span2 y"><label for="ENT">Short-company <span class="req">*</span></label><select id="ENT"><option value="">Select…</option></select><div class="hint" id="entShow">Sets the company name, “For …” line and the footer address</div></div>
@@ -100,6 +109,23 @@ button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 <span id="used" hidden></span>
 </div>
 </form>
+<section class="card" id="mail" aria-labelledby="mailHd">
+<div class="cardhd"><h2 id="mailHd">Confirmation mail</h2><button type="button" class="sm" id="mReset">Reset text</button>
+<p>The email to the employee, written from the details above. Save the letter as PDF or Word first, then attach it to the mail.</p></div>
+<div class="grid">
+<div class="span2"><label for="MTO">To <span class="req">*</span></label><input id="MTO" type="email" placeholder="employee@example.com" autocomplete="off"><div class="hint" id="mtoShow">Filled from HR Master Data when you pick the employee</div></div>
+<div class="span2"><label for="MCC">CC</label><input id="MCC" placeholder="e.g. reporting manager, accounts — separate with commas" autocomplete="off"></div>
+<div class="span2"><label for="MSUB">Subject</label><input id="MSUB" autocomplete="off"></div>
+<div class="span2"><label for="MBODY">Message</label><textarea id="MBODY" spellcheck="true"></textarea></div>
+</div>
+<div class="actions" style="margin-top:14px">
+<button class="primary" type="button" id="mGmail">Open in Gmail</button>
+<button type="button" id="mApp">Open in mail app</button>
+<button type="button" id="mCopy">Copy text</button>
+<span id="mmsg" role="status"></span>
+</div>
+</section>
+</div>
 <section class="pv" aria-label="Preview">
 <div class="pvhead"><span>Live preview — A4 letterhead</span><label><input type="checkbox" id="HL" checked> Highlight filled fields</label></div>
 <div class="sw hlon" id="wrap"></div>
@@ -151,6 +177,7 @@ lists();
 function pickEmp(){const m=$("NAME").value.match(/^(.*?)\s+—\s+(\S+)$/);if(!m)return false;
   const e=emps().find(x=>String(x.c||"")===m[2]);if(!e)return false;
   $("NAME").value=nice(e.n);$("EMPID").value=e.c||"";if(e.g)$("DESIG").value=e.g;if(e.loc)$("LOC").value=e.loc;if(e.doj)$("DOJ").value=String(e.doj).slice(0,10);
+  $("MTO").value=e.email||"";mailEdited=false;
   const c=entOf(e);if(c)$("ENT").value=c;autoEff();return true;}
 
 /* ---------- confirmation date = joining date + probation ---------- */
@@ -194,7 +221,7 @@ function sheet(){const c=v("ENT"),name=v("NAME");
 function render(){$("wrap").innerHTML=sheet();
   const c=v("ENT");$("entShow").textContent=c?"Company name: "+coName(c):"Sets the company name, “For …” line and the footer address";
   $("refShow").textContent=v("ENT")&&v("SLNO")?"Ref. No: "+v("ENT")+"/"+v("SL")+"/HR/Conf./"+fyOf(v("DATE"))+"/"+v("SLNO"):"";
-  $("effShow").textContent=$("PROB").value?"Worked out from the joining date + probation — change it if needed":"";fit();}
+  $("effShow").textContent=$("PROB").value?"Worked out from the joining date + probation — change it if needed":"";fit();mailFill();}
 function fit(){const w=$("wrap"),s=w.firstElementChild;if(!s)return;const k=w.clientWidth/s.offsetWidth;s.style.transform="scale("+k+")";w.style.height=Math.ceil(s.offsetHeight*k)+"px";}
 if(window.ResizeObserver)new ResizeObserver(fit).observe($("wrap"));else window.addEventListener("resize",fit);
 $("HL").addEventListener("change",()=>$("wrap").classList.toggle("hlon",$("HL").checked));
@@ -206,7 +233,7 @@ document.querySelectorAll("#f input,#f select").forEach(el=>el.addEventListener(
   if(el.id==="DOJ"||el.id==="PROB")autoEff();
   if(el.id==="EFF"&&$("DOJ").value&&$("PROB").value&&el.value!==plusMonths($("DOJ").value,Number($("PROB").value)))$("PROB").value="";
   persist();render();}));
-$("clr").onclick=()=>{["NAME","EMPID","DESIG","LOC","DOJ","EFF"].forEach(k=>{$(k).value="";$(k).classList.remove("bad");});$("PROB").value="6";persist();render();say("");$("used").hidden=true;};
+$("clr").onclick=()=>{["NAME","EMPID","DESIG","LOC","DOJ","EFF"].forEach(k=>{$(k).value="";$(k).classList.remove("bad");});$("PROB").value="6";$("MTO").value="";mailEdited=false;persist();render();say("");mSay("");$("used").hidden=true;};
 function check(){const missing=NEED.filter(k=>!v(k));
   NEED.forEach(k=>$(k).classList.toggle("bad",missing.includes(k)));
   if(missing.length){say("Please fill: "+missing.map(k=>LABEL[k]).join(", "),"err");$(missing[0]).focus();return false;}return true;}
@@ -265,5 +292,44 @@ $("docx").onclick=async()=>{if(!check())return;if(typeof JSZip==="undefined"){sa
   const b=await docx(),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   say("Saved "+name,"ok");askUsed();};
 window.addEventListener("afterprint",()=>{$("printArea").innerHTML="";});
+
+/* ---------- confirmation mail ---------- */
+// subject and message follow the letter details until HR edits them by hand ("Reset text" brings them back)
+const K_MAIL="alcove-conf-mail",K_CC="alcove-conf-cc";
+let mailEdited=false;
+function mSay(t,c){const m=$("mmsg");m.textContent=t;m.className=c||"";}
+const mailSubject=()=>"Confirmation of Services"+(v("NAME")?" – "+v("NAME"):"")+(v("EMPID")?" ("+v("EMPID")+")":"");
+function mailBody(){const co=coName(v("ENT"))||"Alcove Realty",or=(x,l)=>x||"["+l+"]";
+  return"Dear "+or(v("NAME"),"Name")+",\n\n"+
+   "Greetings from "+co+"!\n\n"+
+   "We are pleased to inform you that you have successfully completed your probation period, and your services are confirmed as "+or(v("DESIG"),"Position")+" with effect from "+or(fmt(v("EFF")),"Date")+".\n\n"+
+   "Please find your Confirmation Letter attached. All other terms and conditions remain the same as mentioned in your Appointment Letter dated "+or(fmt(v("DOJ")),"Date of joining")+".\n\n"+
+   "We appreciate your contribution so far and look forward to your continued dedication. Wish you a rewarding career with us.\n\n"+
+   "Regards,\nHR Team\n"+co;}
+function mailSave(){save(K_MAIL,{to:$("MTO").value,sub:$("MSUB").value,body:$("MBODY").value,edited:mailEdited});save(K_CC,$("MCC").value);}
+function mailFill(){if(!mailEdited){$("MSUB").value=mailSubject();$("MBODY").value=mailBody();}
+  const e=emps().find(x=>String(x.c||"")===v("EMPID"));
+  $("mtoShow").textContent=e&&!e.email?"No email in HR Master Data for "+v("EMPID")+" — type it in":"Filled from HR Master Data when you pick the employee";
+  mailSave();}
+(function(){const m=load(K_MAIL,{});$("MTO").value=m.to||"";$("MCC").value=load(K_CC,"");
+  if(m.edited&&m.body){mailEdited=true;$("MSUB").value=m.sub||"";$("MBODY").value=m.body;}})();
+["MSUB","MBODY"].forEach(k=>$(k).addEventListener("input",()=>{mailEdited=true;mailSave();}));
+["MTO","MCC"].forEach(k=>$(k).addEventListener("input",()=>{$(k).classList.remove("bad");mailSave();}));
+$("mReset").onclick=()=>{mailEdited=false;mailFill();mSay("Text reset from the letter details.","ok");};
+const mailList=s=>String(s||"").split(/[,;\s]+/).filter(Boolean).join(",");
+function mailCheck(){const to=mailList($("MTO").value),okRx=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  if(!to||!to.split(",").every(x=>okRx.test(x))){$("MTO").classList.add("bad");$("MTO").focus();mSay(to?"Check the To address.":"Add the employee's email address.","err");return false;}
+  const cc=mailList($("MCC").value);if(cc&&!cc.split(",").every(x=>okRx.test(x))){$("MCC").classList.add("bad");$("MCC").focus();mSay("Check the CC addresses.","err");return false;}
+  if(/\[(Name|Position|Date|Date of joining)\]/.test($("MBODY").value)){mSay("The message still has blanks in [brackets] — fill the letter details above first.","err");return false;}
+  return true;}
+const ATTACH="Attach the Confirmation Letter (PDF or Word) before you send.";
+$("mGmail").onclick=()=>{if(!mailCheck())return;
+  const q="view=cm&fs=1&to="+encodeURIComponent(mailList($("MTO").value))+($("MCC").value.trim()?"&cc="+encodeURIComponent(mailList($("MCC").value)):"")+"&su="+encodeURIComponent($("MSUB").value)+"&body="+encodeURIComponent($("MBODY").value);
+  window.open("https://mail.google.com/mail/?"+q,"_blank","noopener");mSay("Gmail opened in a new tab. "+ATTACH,"ok");};
+$("mApp").onclick=()=>{if(!mailCheck())return;
+  const a=document.createElement("a");a.href="mailto:"+encodeURIComponent(mailList($("MTO").value)).replace(/%2C/g,",")+"?"+($("MCC").value.trim()?"cc="+encodeURIComponent(mailList($("MCC").value))+"&":"")+"subject="+encodeURIComponent($("MSUB").value)+"&body="+encodeURIComponent($("MBODY").value);
+  document.body.appendChild(a);a.click();a.remove();mSay("Mail app opened. "+ATTACH,"ok");};
+$("mCopy").onclick=async()=>{const t="Subject: "+$("MSUB").value+"\n\n"+$("MBODY").value;
+  try{await navigator.clipboard.writeText(t);mSay("Mail text copied.","ok");}catch(e){$("MBODY").select();mSay("Press Ctrl+C to copy the message.");}};
 render();
 </script></body></html>
