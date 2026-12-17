@@ -59,6 +59,20 @@ button:disabled{opacity:.55;cursor:wait}
 .t.empty{color:var(--muted);font-style:italic;font-weight:400}
 .sub{text-align:center;text-decoration:underline;font-weight:700;margin:14px 0}
 .rule{border:0;border-top:1px dashed var(--line);margin:16px 0}
+.brk{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.brk h4{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.brk .grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.brk label{font-size:12px}
+.brk input{padding:6px 8px;text-align:right}
+.brk input.man{background:var(--tok)}
+.sumline{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px}
+.sumline b{font-variant-numeric:tabular-nums}
+.warn{color:var(--err);font-size:12px;margin-top:6px}
+.ph{color:var(--muted);font-style:italic}
+.saltab{width:100%;border-collapse:collapse;font:11px/1.3 "IBM Plex Sans",sans-serif;margin-top:8px}
+.saltab td{border:1px solid var(--line);padding:3px 5px}
+.saltab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.saltab tr.b td{font-weight:700}
 </style></head><body>
 <header>
 <div class="kicker">Alcove HR · Simulator</div>
@@ -89,6 +103,18 @@ button:disabled{opacity:.55;cursor:wait}
 <div><label for="DOJ">Date of Joining <span class="req">*</span></label><input id="DOJ" type="date"><div class="hint">Defaults to the letter date</div></div>
 <div class="span2"><label for="OFFADDR">Office Address <span class="req">*</span></label><select id="OFFADDR"><option value="">Select…</option><option value="Ganapati, 68/2, Harish Mukherjee Road, Bhowanipore, Kolkata, West Bengal – 700025">Ganapati (HO) – Bhowanipore, Kolkata</option><option value="Sangam (B), 449/A/2, Grand Trunk Road, Mahesh, Mahesh Bose Para, Serampore, West Bengal – 712202">New Kolkata – Sangam (B)</option><option value="Triveni Mall, 449/A/1, G.T. Road, Mahesh, Serampore, Hooghly – 712202">New Kolkata – Triveni Mall</option><option value="__other">+ Add new…</option></select><div class="hint" id="addrShow"></div><textarea id="OFFADDR_OTHER" placeholder="Type new office address" style="display:none;margin-top:8px"></textarea></div>
 </div></fieldset>
+<fieldset><legend>Salary — Annexure ‘A’</legend><div class="grid">
+<div><label for="GROSS">Monthly Gross (₹) <span class="req">*</span></label><input id="GROSS" inputmode="decimal" placeholder="e.g. 663778"><div class="hint">The breakup below is calculated automatically</div></div>
+<div><label for="DEPT">Department <span class="req">*</span></label><input id="DEPT" list="deptList" placeholder="e.g. Civil Dept."><datalist id="deptList"></datalist></div>
+<div><label for="LOC">Location <span class="req">*</span></label><input id="LOC" placeholder="e.g. ORIGYN"><div class="hint">Taken from Office Location — edit if needed</div></div>
+</div>
+<div class="brk"><h4>Breakup (per month unless marked yearly) — edit any figure if needed</h4>
+<div class="grid" id="brkGrid"></div>
+<div class="sumline" id="salSum"></div>
+<div class="warn" id="salWarn"></div>
+<div class="actions"><button type="button" id="salReset" style="padding:6px 12px;font-size:13px">Recalculate from gross</button></div>
+</div>
+</fieldset>
 <div class="actions">
 <button class="primary" id="go" type="button">Download Word letter</button>
 <button type="button" id="clr">Clear employee fields</button>
@@ -112,6 +138,9 @@ button:disabled{opacity:.55;cursor:wait}
 <p>Signed this on <span class="t" data-k="DATE"></span></p>
 <p><b>On behalf of <span class="t" data-k="COMPANY"></span></b></p>
 <p style="text-align:right"><b>(Full Signature <span class="t" data-k="NAME"></span>)</b></p>
+<hr class="rule">
+<p class="sub">Annexure ‘A’ — Salary Details</p>
+<div id="salPrev"></div>
 </section>
 </main>
 <script>
@@ -158,13 +187,93 @@ function ddUI(){DD.forEach(k=>{const o=$(k).value==="__other";$(k+"_OTHER").styl
 $("FOOT").addEventListener("change",()=>{$("FOOT").classList.remove("bad");footUI();});["FOOT_N","FOOT_A"].forEach(k=>$(k).addEventListener("input",()=>$(k).classList.remove("bad")));
 DD.forEach(k=>{$(k).addEventListener("change",()=>{ddUI();preview();});$(k+"_OTHER").addEventListener("input",()=>{$(k+"_OTHER").classList.remove("bad");preview();});});
 ddUI();footUI();
+
+// ---- Salary breakup — Annexure 'A' ----
+// Rules follow Alcove's salary sheet: Basic 60% and HRA 30% of the monthly gross, Flexi Pay = the balance.
+// PF: 12% (employee) and 13% (employer) of Basic, on Basic up to PF_CAP. ESI only when gross is up to ESI_LIMIT (0.75% / 3.25%).
+// P.Tax by monthly gross slab. Bonus = one month's gross a year; Leave Salary = half a month's gross a year.
+const PF_CAP=25000,ESI_LIMIT=21000;
+function ptax(g){return g<=10000?0:g<=15000?110:g<=25000?130:g<=40000?150:208;}
+const DEPTS=["Accounts","Administration","Administration (HO)","Administration (SRPL)","Administration (Srm)","ALUFORM","ANI-Site","Architecture","Banking","BBS Dept","Branding & Communication","Budget MIS","Budgeting Dept.","Civil (Plot-A)","Civil (Plot-B) - Finishing","Civil (Plot-B) - Structure","Civil Dept.","Civil Dept. (ARPL)","Civil Dept. (Duets)","Civil Dept. (North Block)","Civil Dept. (SRPL)","Contracts","Creative Department","D.HELPER","DC-ASS.","Delhi-Site","Digital Dept.","Directors","Dog Trainer","Driver","Execution","External","Facade Dept.","Finance","Fire Department","Health Safety & Environment","Horticulture","Housekeeping Canteen Sales (Srm)","HR Dept","Information & Technology","Legal","MDO Dept.","MEP Dept.","MEP Dept. (PHE)","Operations Dept.","Planning","Plant & Machinery","Post Sales (SRM)","Pre Sales - DEO","Purchase","QS & Billing","Quality","R & D","ROC","Sales","Sales (Pre)","Sales (Srm)","Sales - Triveni","Scaffolding Dept.","School Operations","Security Dept.","Store","Surveyor Dept.","Triveni Mall"];
+DEPTS.forEach(d=>{const o=document.createElement("option");o.value=d;$("deptList").appendChild(o);});
+const BRK=[["BASIC","Basic"],["HRA","HRA"],["CONV","Conveyance"],["MEDI","Medical Allow."],["FOOD","Food Allow."],["LTA","LTA"],["FLEXI","Flexi Pay"],
+ ["PF","PF (employee)"],["PTAX","P. Tax"],["ESI","ESI (employee)"],["TDS","TDS"],["LWF","LWF"],
+ ["PFER","PF (employer)"],["ESICER","ESIC (employer)"],["BONUS","Bonus — yearly"],["LEAVE","Leave Salary — yearly"],["MEDIER","Mediclaim (employer) — yearly"]];
+const EARN=["BASIC","HRA","CONV","MEDI","FOOD","LTA","FLEXI"],DEDN=["PF","PTAX","ESI","TDS","LWF"];
+BRK.forEach(([k,l])=>{const d=document.createElement("div");d.innerHTML='<label for="S_'+k+'">'+l+'</label><input id="S_'+k+'" inputmode="decimal" value="0">';$("brkGrid").appendChild(d);});
+const manual=new Set();
+const num=s=>{const n=parseFloat(String(s).replace(/[,₹\s]/g,""));return isFinite(n)?n:0;};
+const gross=()=>num($("GROSS").value);
+const S=k=>num($("S_"+k).value);
+function setS(k,v){if(!manual.has(k))$("S_"+k).value=String(v);}
+function calc(){const g=gross(),r=Math.round;
+ setS("BASIC",r(g*.6));setS("HRA",r(g*.3));["CONV","MEDI","FOOD","LTA"].forEach(k=>setS(k,0));
+ setS("FLEXI",Math.max(0,r(g-EARN.filter(k=>k!=="FLEXI").reduce((a,k)=>a+S(k),0))));
+ const pfb=Math.min(S("BASIC"),PF_CAP);setS("PF",r(pfb*.12));setS("PFER",r(pfb*.13));
+ const esi=g>0&&g<=ESI_LIMIT;setS("ESI",esi?Math.ceil(g*.0075):0);setS("ESICER",esi?Math.ceil(g*.0325):0);
+ setS("PTAX",g?ptax(g):0);setS("TDS",0);setS("LWF",0);setS("BONUS",r(g));setS("LEAVE",r(g/2));setS("MEDIER",0);
+ salShow();}
+function sal(){const v={g:gross()};BRK.forEach(([k])=>v[k]=S(k));
+ v.te=EARN.reduce((a,k)=>a+v[k],0);v.td=DEDN.reduce((a,k)=>a+v[k],0);v.net=v.te-v.td;v.yte=v.te*12;
+ v.ctc=v.yte+v.BONUS+v.LEAVE+v.ESICER*12+v.PFER*12+v.MEDIER;return v;}
+const money=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+// rows of the salary sheet: [earning, deduction, ctc], each [label, amount or null, bold]
+function salRows(s){const B=["",null];
+ const E=[["BASIC",s.BASIC],["Stipend",0],["HRA",s.HRA],["Conveyance Allowance",s.CONV],["Medi Allowc",s.MEDI],["Food Allowc",s.FOOD],["Notice Pay Employer",0],["Bonus-",0],["Flexi Pay",s.FLEXI],["Salary Adv Payment",0],["Leave Salary-",0],["Gratuity",0],["Arrears-Basic",0],["Arrears-HRA",0],["Arrears-Flexi Pay",0],["Ex Gratia/Incentive",0],["LTA",s.LTA],B,["Total Earning",s.te,1],B,["Net Salary",s.net,1]];
+ const D=[["Provident Fund",s.PF],["P. Tax",s.PTAX],["TDS",s.TDS],["ESI",s.ESI],["Salary Adv Deduction",0],["LWF",s.LWF],["Sundry Deductions",0],["Notice Pay Emp",0],["Mediclaim Deduction",0],B,["Total Deduction",s.td,1]];
+ const C=[["Total Earning",s.yte],["Bonus",s.BONUS],["Leave Salary",s.LEAVE],["ESIC - Employer Contribution",s.ESICER*12||null],["PF Employer Contribution",s.PFER*12||null],["Mediclaim Employer",s.MEDIER||null],B,["Total CTC",s.ctc,1]];
+ return E.map((e,i)=>[e,D[i]||B,C[i]||B]);}
+const SAL_NOTES=["The total Flexi Pay will be available to you for allocating amongst heads like HRA, Conveyance, Medical etc.",
+ "Income-tax will be deducted at source, wherever applicable. In the case of HRA, employees will have to satisfy the Accounts Department in respect of the actual rent paid by them for computation and deduction of Income tax.",
+ "The above allowances may be amended, at any time, at the Management's sole discretion and the payment of allowances will be governed by the rules of the Company, as may be applicable, from time to time.",
+ "Health Insurance is for employees who are not covered under ESIC. Insurance will be applicable after the completion of the probation period. This is inclusive of Self, Spouse, and children’s health treatments. To add your parents, you need to pay half the premium amount yourself, and the other half will be covered by the company. This health insurance policy would cover most of your major and minor treatments."];
+function dojShort(){const v=$("DOJ").value;if(!v)return"";const[y,m,d]=v.split("-").map(Number);return String(d).padStart(2,"0")+"-"+MON[m-1].slice(0,3)+"-"+y;}
+function salInfo(){return[["Employee ID",val("EMPID")],["Department",val("DEPT")],["Name",val("NAME")],["Designation",val("DESIG")],["DOJ",dojShort()],["Location",val("LOC")]];}
+function salShow(){const s=sal();
+ $("salSum").innerHTML=s.g?'<span>Total earning <b>'+inr(s.te)+'</b></span><span>Deductions <b>'+inr(s.td)+'</b></span><span>Net salary <b>'+inr(s.net)+'</b></span><span>Annual CTC <b>'+inr(s.ctc)+'</b></span>':"";
+ $("salWarn").textContent=s.g&&Math.abs(s.te-s.g)>=1?"Total earning ("+money(s.te)+") does not match the monthly gross ("+money(s.g)+")":"";
+ BRK.forEach(([k])=>$("S_"+k).classList.toggle("man",manual.has(k)));
+ if(!s.g){$("salPrev").innerHTML='<p class="ph">Enter the monthly gross to see the salary breakup</p>';return;}
+ const c=(x,n)=>x[1]===null||x[1]===undefined?'<td>'+esc(x[0])+'</td><td></td>':'<td>'+esc(x[0])+'</td><td class="n">'+money(x[1])+'</td>';
+ const inf=salInfo();let h='<table class="saltab">';
+ for(let i=0;i<inf.length;i+=2)h+='<tr><td><b>'+inf[i][0]+'</b></td><td colspan="2">'+esc(inf[i][1]||"—")+'</td><td><b>'+inf[i+1][0]+'</b></td><td colspan="2">'+esc(inf[i+1][1]||"—")+'</td></tr>';
+ h+='<tr class="b"><td colspan="2">Earnings</td><td colspan="2">Deductions</td><td colspan="2">CTC (yearly)</td></tr>';
+ salRows(s).forEach(r=>{h+='<tr>'+r.map(x=>x[2]?'<td><b>'+esc(x[0])+'</b></td><td class="n"><b>'+money(x[1])+'</b></td>':c(x)).join("")+'</tr>';});
+ $("salPrev").innerHTML=h+'</table>';}
+// the annexure page added at the end of the Word file
+function salXml(){const s=sal(),F='<w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi" w:cs="Tahoma"/>';
+ const run=(t,o={})=>'<w:r><w:rPr>'+F+(o.b?'<w:b/>':'')+'<w:sz w:val="'+(o.sz||18)+'"/><w:szCs w:val="'+(o.sz||18)+'"/>'+(o.u?'<w:u w:val="single"/>':'')+'</w:rPr><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r>';
+ const para=(inner,o={})=>'<w:p><w:pPr>'+(o.pb?'<w:pageBreakBefore/>':'')+'<w:spacing w:before="'+(o.before||0)+'" w:after="'+(o.after||0)+'" w:line="240" w:lineRule="auto"/>'+(o.ind?'<w:ind w:left="284" w:hanging="284"/>':'')+'<w:jc w:val="'+(o.jc||"left")+'"/></w:pPr>'+inner+'</w:p>';
+ const cell=(t,w,o={})=>'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'+para(t?run(t,o):"",{jc:o.r?"right":"left",before:o.pad||45,after:o.pad||45})+'</w:tc>';
+ const bd=v=>['top','left','bottom','right','insideH','insideV'].map(e=>'<w:'+e+(v?' w:val="single" w:sz="4" w:space="0" w:color="000000"/>':' w:val="nil"/>')).join("");
+ const tbl=(ws,rows,lines)=>'<w:tbl><w:tblPr><w:tblW w:w="'+ws.reduce((a,b)=>a+b,0)+'" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>'+bd(lines)+'</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'+ws.map(w=>'<w:gridCol w:w="'+w+'"/>').join("")+'</w:tblGrid>'+rows.map(r=>'<w:tr>'+r+'</w:tr>').join("")+'</w:tbl>';
+ const IW=[1500,3300,1500,3240],W=[1880,1300,1880,1300,1800,1380];
+ const inf=salInfo(),info=[];for(let i=0;i<inf.length;i+=2)info.push(cell(inf[i][0],IW[0],{b:1,pad:20})+cell(": "+inf[i][1],IW[1],{pad:20})+cell(inf[i+1][0],IW[2],{b:1,pad:20})+cell(": "+inf[i+1][1],IW[3],{pad:20}));
+ const rows=[cell("Earnings",W[0],{b:1})+cell("",W[1])+cell("Deductions",W[2],{b:1})+cell("",W[3])+cell("CTC (Yearly)",W[4],{b:1})+cell("",W[5])];
+ salRows(s).forEach(r=>rows.push(r.map((x,j)=>cell(x[0],W[j*2],{b:x[2]})+cell(x[1]===null||x[1]===undefined?"":money(x[1]),W[j*2+1],{b:x[2],r:1})).join("")));
+ return para(run("ANNEXURE ‘A’",{b:1,u:1,sz:22}),{pb:1,jc:"center",after:60})+para(run("Salary Details",{b:1,sz:20}),{jc:"center",after:200})+
+  tbl(IW,info,false)+para("",{after:120})+tbl(W,rows,true)+
+  para(run("Notes:",{b:1,sz:16}),{before:160,after:40})+SAL_NOTES.map((n,i)=>para(run((i+1)+".",{sz:16})+'<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:tab/></w:r>'+run(n,{sz:16}),{ind:1,after:30})).join("");}
+$("GROSS").addEventListener("input",()=>{manual.clear();calc();});
+BRK.forEach(([k])=>$("S_"+k).addEventListener("input",()=>{manual.add(k);calc();}));
+$("salReset").onclick=()=>{manual.clear();calc();};
+let locTouched=false;
+function locFrom(o){if(!o)return"";const p=o.split(" - ");return(p.length>1?p[p.length-1]:o).replace(/^Alcove\s+/i,"").trim().toUpperCase();}
+$("LOC").addEventListener("input",()=>{locTouched=!!$("LOC").value.trim();});
+function locSync(){if(!locTouched)$("LOC").value=locFrom(val("OFFLOC"));}
+$("OFFLOC").addEventListener("change",()=>{locSync();salShow();});$("OFFLOC_OTHER").addEventListener("input",()=>{locSync();salShow();});
+locSync();
+const basePreview=preview;preview=function(){basePreview();salShow();};
+KEYS.push("GROSS","DEPT","LOC");Object.assign(LABEL,{GROSS:"Monthly Gross",DEPT:"Department",LOC:"Location"});
+calc();
 preview();
 let dl=null;
 (async()=>{try{if(window.claude&&claude.use)dl=await claude.use("downloads");}catch(e){dl=null;}})();
 function say(t,c){const m=$("msg");m.textContent=t;m.className=c||"";}
-$("clr").onclick=()=>{["NAME","EMPID","DESIG","DESIG_OTHER","DOB","ADDRESS"].forEach(k=>{$(k).value="";$(k).classList.remove("bad");});ddUI();dojTouched=false;$("DOJ").value=$("DATE").value;preview();say("");};
+$("clr").onclick=()=>{["NAME","EMPID","DESIG","DESIG_OTHER","DOB","ADDRESS","GROSS","DEPT"].forEach(k=>{$(k).value="";$(k).classList.remove("bad");});manual.clear();calc();ddUI();dojTouched=false;$("DOJ").value=$("DATE").value;preview();say("");};
 $("go").onclick=async()=>{
- const missing=KEYS.filter(k=>!val(k));
+ const missing=KEYS.filter(k=>k==="GROSS"?!(gross()>0):!val(k));
  DD.forEach(k=>{if(missing.includes(k)&&$(k).value==="__other"){$(k).classList.remove("bad");$(k+"_OTHER").classList.add("bad");}});
  KEYS.forEach(k=>$(k).classList.toggle("bad",missing.includes(k)));
  const fv=footVal();if(!fv){missing.push("FOOT");LABEL.FOOT="Company with address";if($("FOOT").value==="__other"){if(!$("FOOT_N").value.trim())$("FOOT_N").classList.add("bad");if(!$("FOOT_A").value.trim())$("FOOT_A").classList.add("bad");}else $("FOOT").classList.add("bad");}
@@ -175,6 +284,7 @@ $("go").onclick=async()=>{
   const zip=await JSZip.loadAsync(TPL,{base64:true});
   let xml=await zip.file("word/document.xml").async("string");
   KEYS.forEach(k=>{xml=xml.split("{{"+k+"}}").join(toXml(val(k)));});
+  const sp=xml.lastIndexOf("<w:sectPr");xml=xml.slice(0,sp)+salXml()+xml.slice(sp);
   zip.file("word/document.xml",xml);
   for(const fn of ["word/footer2.xml","word/footer3.xml"]){let fx=await zip.file(fn).async("string");fv.forEach((t,i)=>{fx=fx.split("{{F"+(i+1)+"}}").join(esc(t));});zip.file(fn,fx);}
   const blob=await zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",compression:"DEFLATE"});
