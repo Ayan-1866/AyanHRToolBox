@@ -209,9 +209,9 @@ ddUI();footUI();
 // ---- Salary breakup — Annexure 'A' ----
 // Rules follow Alcove's salary sheet: Basic 60% and HRA 30% of the monthly gross, Flexi Pay = the balance.
 // PF: 12% (employee) and 13% (employer) of Basic, on Basic up to PF_CAP. ESI only when gross is up to ESI_LIMIT (0.75% / 3.25%).
-// P.Tax by monthly gross slab. Bonus = one month's gross a year; Leave Salary = half a month's gross a year.
+// P.Tax: West Bengal slabs on monthly gross, in force from 1 Oct 2026. Bonus = one month's gross a year; Leave Salary = half a month's gross a year.
 const PF_CAP=25000,ESI_LIMIT=21000;
-function ptax(g){return g<=10000?0:g<=15000?110:g<=25000?130:g<=40000?150:208;}
+function ptax(g){return g<=20000?0:g<=30000?100:g<=50000?140:g<=100000?170:208;}
 const DEPTS=["Accounts","Administration","Administration (HO)","Administration (SRPL)","Administration (Srm)","ALUFORM","ANI-Site","Architecture","Banking","BBS Dept","Branding & Communication","Budget MIS","Budgeting Dept.","Civil (Plot-A)","Civil (Plot-B) - Finishing","Civil (Plot-B) - Structure","Civil Dept.","Civil Dept. (ARPL)","Civil Dept. (Duets)","Civil Dept. (North Block)","Civil Dept. (SRPL)","Contracts","Creative Department","D.HELPER","DC-ASS.","Delhi-Site","Digital Dept.","Directors","Dog Trainer","Driver","Execution","External","Facade Dept.","Finance","Fire Department","Health Safety & Environment","Horticulture","Housekeeping Canteen Sales (Srm)","HR Dept","Information & Technology","Legal","MDO Dept.","MEP Dept.","MEP Dept. (PHE)","Operations Dept.","Planning","Plant & Machinery","Post Sales (SRM)","Pre Sales - DEO","Purchase","QS & Billing","Quality","R & D","ROC","Sales","Sales (Pre)","Sales (Srm)","Sales - Triveni","Scaffolding Dept.","School Operations","Security Dept.","Store","Surveyor Dept.","Triveni Mall"];
 DEPTS.forEach(d=>{const o=document.createElement("option");o.value=d;$("deptList").appendChild(o);});
 const BRK=[["BASIC","Basic"],["HRA","HRA"],["CONV","Conveyance"],["MEDI","Medical Allow."],["FOOD","Food Allow."],["LTA","LTA"],["FLEXI","Flexi Pay"],
